@@ -91,6 +91,30 @@ it('adds an organizer using the member ID and a documented role', async () => {
     });
 });
 
+it('assigns each pasted student ID once and keeps unresolved IDs available to retry', async () => {
+    vi.spyOn(eventService, 'organizers').mockResolvedValue([]);
+    vi.spyOn(memberService, 'list').mockImplementation(async ({ keyword }) => apiPage(keyword === 'SE001' ? [{
+        id: 'candidate', fullName: 'Nguyễn Văn An', studentId: 'SE001', email: 'an@example.com',
+        active: true, phone: null, department: null, batch: 'K19', clubRole: 'MEMBER',
+        createdAt: '', inactiveAt: null,
+    }] : []));
+    const assign = vi.spyOn(eventService, 'assign').mockResolvedValue({
+        id: 'organizer-1', eventId: 'event-1', memberId: 'candidate', memberName: 'Nguyễn Văn An',
+        role: 'PLAN', assignedTasks: null, joinedAt: '',
+    });
+    render(<OrganizerSection eventId="event-1" admin />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thêm hàng loạt' }));
+    const list = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Danh sách mã sinh viên' });
+    await user.type(list, 'se001\nSE001\nSE404');
+    await user.selectOptions(screen.getByLabelText('Vai trò áp dụng cho cả danh sách'), 'PLAN');
+    await user.click(screen.getByRole('button', { name: 'Phân công hàng loạt' }));
+    expect(await screen.findByText(/SE404 — Không tìm thấy/)).toBeTruthy();
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(assign).toHaveBeenCalledWith('event-1', { memberId: 'candidate', role: 'PLAN', assignedTasks: null });
+    expect(list.value).toBe('SE404');
+});
+
 const event: EventResponse = {
     id: 'event-1', title: 'Mùa xuân', seasonName: '2026', description: null, seriesId: 'series-1',
     status: 'PLANNING', expectedStartDate: '2026-10-10', expectedEndDate: '2026-10-11',
