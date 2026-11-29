@@ -10,6 +10,7 @@ import { useResource } from '../../hooks/useResource';
 import { eventService } from '../../services/eventService';
 import { memberService } from '../../services/memberService';
 import type { OrganizerRole, OrganizerFields, OrganizerResponse } from '../../types/models/event';
+import { BulkAssignForm } from './BulkAssignForm';
 
 function AssignForm({ assigned, onAssign, onClose }: {
     assigned: OrganizerResponse[]; onAssign: (data: OrganizerFields) => Promise<void>; onClose: () => void;
@@ -93,6 +94,7 @@ function EditForm({ organizer, onSave, onClose }: {
 export function OrganizerSection({ eventId, admin }: { eventId: string; admin: boolean }) {
     const resource = useResource(useCallback(() => eventService.organizers(eventId), [eventId]));
     const [adding, setAdding] = useState(false);
+    const [bulkAdding, setBulkAdding] = useState(false);
     const [removing, setRemoving] = useState<OrganizerResponse | null>(null);
     const [editing, setEditing] = useState<OrganizerResponse | null>(null);
     const removal = useMutation();
@@ -101,7 +103,10 @@ export function OrganizerSection({ eventId, admin }: { eventId: string; admin: b
     return <section className={`${panel} space-y-4`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">Ban tổ chức</h2>
-            {admin && resource.data && !adding && <button className={button} onClick={() => setAdding(true)}>Thêm thành viên BTC</button>}
+            {admin && resource.data && !adding && !bulkAdding && <div className="flex flex-wrap gap-2">
+                <button className={secondary} onClick={() => setBulkAdding(true)}>Thêm hàng loạt</button>
+                <button className={button} onClick={() => setAdding(true)}>Thêm thành viên BTC</button>
+            </div>}
         </div>
         {resource.isLoading && <Loading />}
         <RetryNotice error={resource.error} onRetry={resource.reload} />
@@ -122,6 +127,10 @@ export function OrganizerSection({ eventId, admin }: { eventId: string; admin: b
                 </div>}
             </li>)}
         </ul> : <p>Chưa có thành viên ban tổ chức.</p>)}
+        {admin && bulkAdding && <BulkAssignForm eventId={eventId} assigned={resource.data ?? []}
+            onClose={() => setBulkAdding(false)} onComplete={(added) => {
+                if (added.length) resource.reload();
+            }} />}
         {admin && adding && resource.data && <AssignForm assigned={resource.data} onClose={() => setAdding(false)} onAssign={async (data) => {
             await eventService.assign(eventId, data);
             resource.reload();
