@@ -16,6 +16,7 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -46,7 +47,9 @@ public class EventIncident {
     @Column(columnDefinition = "incident_severity_enum", nullable = false)
     private IncidentSeverity severity;
 
+    @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.ARRAY)
+    @ColumnTransformer(write = "cast(? as department_enum[])")
     @Column(name = "department_involved", columnDefinition = "department_enum[]", nullable = false)
     private List<Department> departments;
 
