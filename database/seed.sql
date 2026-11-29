@@ -18,9 +18,13 @@ SET LOCAL search_path = public, pg_catalog;
 
 -- ----------------------------------------------------------------------------
 -- 1. THÀNH VIÊN CÂU LẠC BỘ (club_members)
+-- Lưu ý: Tài khoản quản trị mặc định (AD000001, role PRESIDENT) dùng để đăng nhập
+-- lần đầu qua Amazon Cognito (mật khẩu khởi tạo trên Cognito: Admin32527151).
+-- Hãy đổi 'admin@projectf.local' thành email thật của bạn trước/sau khi chạy seed!
 -- ----------------------------------------------------------------------------
 INSERT INTO club_members (id, student_id, full_name, email, phone, department, club_role, batch, is_active)
 VALUES
+    ('00000000-0000-4000-a000-000000000000', 'AD000001', 'System Admin', 'admin@projectf.local', '0900000000', 'PLAN', 'PRESIDENT', 'K18', TRUE),
     ('00000000-0000-4000-a000-000000000001', 'SE180001', 'Nguyễn Huy Phong', 'phongnhse180001@example.test', '0901234501', 'PLAN', 'PRESIDENT', 'K18', TRUE),
     ('00000000-0000-4000-a000-000000000002', 'SE180002', 'Nguyễn Xuân Tân', 'tannxse180002@example.test', '0901234502', 'ACADEMIC', 'VICEPRESIDENT', 'K18', TRUE),
     ('00000000-0000-4000-a000-000000000003', 'SE180003', 'Nguyễn Trọng Hiếu', 'hieuntse180003@example.test', '0901234503', 'MEDIA', 'VICEPRESIDENT', 'K18', TRUE),
