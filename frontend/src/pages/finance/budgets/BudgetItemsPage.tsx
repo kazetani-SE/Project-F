@@ -151,7 +151,7 @@ export default function BudgetItemsPage() {
                         Làm mới
                     </button>
                     <button
-                        onClick={() => exportBudgetItemTemplate(categories)}
+                        onClick={() => exportBudgetItemTemplate(categories, benchmarks)}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 hover:text-emerald-700 transition-colors"
                         title="Tải file Excel mẫu để nhập hàng loạt"
                     >
@@ -241,6 +241,7 @@ export default function BudgetItemsPage() {
             <ImportBudgetItemsModalPart
                 isOpen={importModalOpen}
                 categories={categories}
+                benchmarks={benchmarks}
                 onClose={() => setImportModalOpen(false)}
                 onImportItems={handleBatchImport}
             />

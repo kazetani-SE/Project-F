@@ -16,11 +16,12 @@ import {
     parseBudgetItemExcel,
     type ParsedBudgetItemRow,
 } from '../utils/budgetExcelUtils';
-import type { BudgetCategory, CreateBudgetItemRequest } from '../../../../types/models/finance';
+import type { BudgetCategory, ItemPriceBenchmark, CreateBudgetItemRequest } from '../../../../types/models/finance';
 
 interface ImportBudgetItemsModalPartProps {
     isOpen: boolean;
     categories: BudgetCategory[];
+    benchmarks: ItemPriceBenchmark[];
     onClose: () => void;
     onImportItems: (items: CreateBudgetItemRequest[]) => Promise<{ successCount: number; failureCount: number }>;
 }
@@ -28,6 +29,7 @@ interface ImportBudgetItemsModalPartProps {
 export const ImportBudgetItemsModalPart: React.FC<ImportBudgetItemsModalPartProps> = ({
     isOpen,
     categories,
+    benchmarks,
     onClose,
     onImportItems,
 }) => {
@@ -48,7 +50,7 @@ export const ImportBudgetItemsModalPart: React.FC<ImportBudgetItemsModalPartProp
         setIsParsing(true);
 
         try {
-            const rows = await parseBudgetItemExcel(file, categories);
+            const rows = await parseBudgetItemExcel(file, categories, benchmarks);
             setParsedRows(rows);
             if (rows.length === 0) {
                 setParseError('Không tìm thấy dòng dữ liệu nào trong tệp.');
@@ -125,7 +127,7 @@ export const ImportBudgetItemsModalPart: React.FC<ImportBudgetItemsModalPartProp
                     <div className="flex items-center gap-2">
                         <button
                             type="button"
-                            onClick={() => exportBudgetItemTemplate(categories)}
+                            onClick={() => exportBudgetItemTemplate(categories, benchmarks)}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-emerald-700 shadow-xs transition-colors"
                             title="Tải tệp mẫu Excel"
                         >
@@ -237,6 +239,7 @@ export const ImportBudgetItemsModalPart: React.FC<ImportBudgetItemsModalPartProp
                                             <th className="px-3 py-2.5">Trạng thái</th>
                                             <th className="px-3 py-2.5">Tên Hạng Mục</th>
                                             <th className="px-3 py-2.5">Danh Mục</th>
+                                            <th className="px-3 py-2.5">Định Mức (Benchmark)</th>
                                             <th className="px-3 py-2.5">Số Lượng</th>
                                             <th className="px-3 py-2.5">Đơn Giá (VNĐ)</th>
                                             <th className="px-3 py-2.5">Thành Tiền</th>
@@ -273,6 +276,30 @@ export const ImportBudgetItemsModalPart: React.FC<ImportBudgetItemsModalPartProp
                                                 </td>
                                                 <td className="px-3 py-2 text-slate-600">
                                                     {r.categoryName}
+                                                </td>
+                                                <td className="px-3 py-2 whitespace-nowrap">
+                                                    {r.benchmarkAction === 'EXISTING' ? (
+                                                        <span
+                                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200"
+                                                            title={r.benchmarkNote}
+                                                        >
+                                                            Mã: {r.benchmarkId?.slice(0, 8)}...
+                                                        </span>
+                                                    ) : r.benchmarkAction === 'AUTO_LINKED' ? (
+                                                        <span
+                                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200"
+                                                            title={r.benchmarkNote}
+                                                        >
+                                                            Khớp có sẵn
+                                                        </span>
+                                                    ) : (
+                                                        <span
+                                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200"
+                                                            title={r.benchmarkNote}
+                                                        >
+                                                            Tạo mới {r.supplierName ? `(${r.supplierName})` : ''}
+                                                        </span>
+                                                    )}
                                                 </td>
                                                 <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
                                                     {r.quantity} {r.unit}
