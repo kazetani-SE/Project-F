@@ -15,6 +15,7 @@ import type {
     CreateBudgetCategoryRequest,
     CreateBudgetItemRequest,
     CreateExpenseRequest,
+    CreateExpenseBatchRequest,
     CreateReceiptRequest,
     EventBudgetSummary,
     Expense,
@@ -154,6 +155,11 @@ export const financeService = {
 
     async updateExpense(eventId: string, id: string, data: UpdateExpenseRequest): Promise<Expense> {
         const res = await apiClient.put<ApiResponse<Expense>>(`${getFinanceBase(eventId)}/expenses/${id}`, data);
+        return res.data.data;
+    },
+
+    async createExpensesBatch(eventId: string, data: CreateExpenseBatchRequest): Promise<Expense[]> {
+        const res = await apiClient.post<ApiResponse<Expense[]>>(`${getFinanceBase(eventId)}/expenses/batch`, data);
         return res.data.data;
     },
 

@@ -12,6 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -36,18 +40,23 @@ public class BillScanServiceImpl implements BillScanService {
     private static final String PROMPT = """
             Bạn đọc hóa đơn, báo giá hoặc chứng từ mua hàng tại Việt Nam trong tệp đính kèm.
             Trả về DUY NHẤT 1 JSON hợp lệ (không markdown, không giải thích) theo mẫu:
-            {"storeName":null,"billDate":null,"receiptCode":null,"itemName":null,"quantity":1,"unitPrice":0,"totalAmount":0,"notes":null}
+            {"storeName":null,"billDate":null,"receiptCode":null,"totalAmount":null,"notes":null,
+             "items":[{"itemName":null,"quantity":null,"unitPrice":null,"totalAmount":null,"notes":null}]}
 
             Quy tắc:
             - storeName: tên đơn vị BÁN (cửa hàng, công ty), không phải người mua.
             - billDate: ngày trên chứng từ, định dạng yyyy-MM-dd. Không rõ thì null, không tự đoán.
             - receiptCode: số/mã hóa đơn hoặc báo giá (Số HĐ, Invoice No, mã bill). Không có thì null.
-            - itemName: CHỈ lấy tên gọi chính, ngắn gọn của dòng hàng ĐẦU TIÊN (VD: "TÚI VẢI CANVAS"). Tuyệt đối KHÔNG gộp thông số kỹ thuật, chất liệu, kích thước, màu sắc hay quy cách in ấn vào đây.
-            - notes: trích xuất ngắn gọn phần mô tả/quy cách đi kèm của mặt hàng đầu tiên (chất liệu, kích thước, nội dung in ấn...) và ghi chú đáng chú ý (như VAT 8%, gồm phí vận chuyển/thiết kế, hoặc danh sách ngắn các món khác nếu chứng từ có nhiều dòng). Không có thì null.
-            - quantity, unitPrice: số lượng và đơn giá của dòng hàng ĐẦU TIÊN.
+            - items: trích xuất TẤT CẢ dòng hàng theo đúng thứ tự, không gộp món và không bỏ dòng.
+            - Mỗi item gồm itemName là tên ngắn gọn; quantity giữ nguyên số thập phân; unitPrice là đơn giá;
+              totalAmount là thành tiền dòng; notes là quy cách của riêng món đó.
+            - Không coi tổng cộng, VAT, giảm giá, phí hoặc số trang là mặt hàng.
+            - notes chung ghi các điều chỉnh trên hóa đơn nếu có. Không phân bổ chúng vào đơn giá.
             - totalAmount: tổng thanh toán cuối cùng của cả chứng từ (đã gồm VAT, trừ giảm giá).
-            - Tiền là số nguyên VNĐ, không dấu chấm/phẩy, không ký hiệu (1.250.000đ -> 1250000).
-            - Không đọc được trường nào thì để null (quantity mặc định 1, tiền mặc định 0).
+            - Tiền là số JSON theo VNĐ, bỏ dấu phân cách hàng nghìn và ký hiệu tiền (1.250.000đ -> 1250000).
+              Giữ phần thập phân nếu có trên chứng từ (1.250,50đ -> 1250.50), không làm tròn số tiền.
+            - Không đọc được trường nào thì để null, KHÔNG tự điền 1 hoặc 0 và không suy đơn giá từ tổng hóa đơn.
+            - Nếu không đọc được dòng hàng, trả items: []. Không tạo món giả từ tổng tiền.
             """;
 
     private final FinanceGeminiGateway gemini;
@@ -72,7 +81,7 @@ public class BillScanServiceImpl implements BillScanService {
         }
 
         GenerateContentConfig config = GenerateContentConfig.builder()
-                .maxOutputTokens(4096)
+                .maxOutputTokens(16_384)
                 .responseMimeType("application/json") // JSON mode; bỏ dòng này nếu SDK bản của bạn báo lỗi
                 .build();
 
@@ -87,29 +96,41 @@ public class BillScanServiceImpl implements BillScanService {
 
     /** Chuẩn hóa dữ liệu AI trả về để FE luôn nhận giá trị hợp lệ. */
     private BillScanResponse sanitize(BillScanResponse scanResp) {
-        int qty = scanResp.quantity() == null ? 1 : Math.max(1, scanResp.quantity());
-        long unit = scanResp.unitPrice() == null ? 0 : Math.max(0, scanResp.unitPrice());
-        long total = scanResp.totalAmount() == null ? 0 : Math.max(0, scanResp.totalAmount());
-
-        if (unit == 0 && total > 0) {
-            unit = total / qty;
-        }
-        if (total == 0) {
-            total = unit * qty;
-        }
-
         String rawDate = blankToNull(scanResp.billDate());
-        final String date = (rawDate != null && ISO_DATE.matcher(rawDate).matches()) ? rawDate : null;
-
+        String date = null;
+        if (rawDate != null && ISO_DATE.matcher(rawDate).matches()) {
+            try { date = LocalDate.parse(rawDate).toString(); }
+            catch (DateTimeParseException ignored) { /* Unreadable date needs manual review. */ }
+        }
+        // Accept a legacy one-line response, but never manufacture a line from the invoice total.
+        List<BillScanResponse.Item> source = scanResp.items();
+        if (source == null) {
+            source = blankToNull(scanResp.itemName()) == null ? List.of() : List.of(new BillScanResponse.Item(
+                scanResp.itemName(), scanResp.quantity(), scanResp.unitPrice(), null, scanResp.notes()));
+        }
+        List<BillScanResponse.Item> items = source.stream().filter(java.util.Objects::nonNull)
+            .map(i -> new BillScanResponse.Item(blankToNull(i.itemName()), positive(i.quantity()),
+                nonNegative(i.unitPrice()), nonNegative(i.totalAmount()), blankToNull(i.notes())))
+            .filter(i -> i.itemName() != null || i.quantity() != null || i.unitPrice() != null || i.totalAmount() != null)
+            .toList();
+        BillScanResponse.Item first = items.isEmpty() ? null : items.get(0);
         return new BillScanResponse(
                 blankToNull(scanResp.storeName()),
                 date,
                 blankToNull(scanResp.receiptCode()),
-                blankToNull(scanResp.itemName()),
-                qty,
-                unit,
-                total,
-                blankToNull(scanResp.notes()));
+                first == null ? null : first.itemName(),
+                first == null ? null : first.quantity(),
+                first == null ? null : first.unitPrice(),
+                nonNegative(scanResp.totalAmount()),
+                blankToNull(scanResp.notes()), items);
+    }
+
+    private BigDecimal positive(BigDecimal value) {
+        return value != null && value.signum() > 0 ? value : null;
+    }
+
+    private BigDecimal nonNegative(BigDecimal value) {
+        return value != null && value.signum() >= 0 ? value : null;
     }
 
     private String blankToNull(String str) {

@@ -3,6 +3,7 @@ package com.projectf.features.finance.service.impl;
 import com.projectf.common.enums.ApprovalStatus;
 import com.projectf.features.event.repository.EventRepository;
 import com.projectf.features.finance.dto.request.CreateExpenseRequest;
+import com.projectf.features.finance.dto.request.CreateExpenseBatchRequest;
 import com.projectf.features.finance.dto.request.CreateReceiptRequest;
 import com.projectf.features.finance.dto.request.ReviewExpenseRequest;
 import com.projectf.features.finance.dto.request.UpdateExpenseRequest;
@@ -21,6 +22,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,6 +35,7 @@ public class ExpenseServiceImpl implements ExpenseService {
   private static final String EXPENSE = "khoản chi";
   private static final String RECEIPT = "chứng từ";
   private static final String EVENT = "sự kiện";
+  private static final BigDecimal MAX_LINE_TOTAL = new BigDecimal("9999999999999.99");
 
   private final EventRepository eventRepo;
   private final BudgetItemRepository budgetItemRepo;
@@ -138,6 +142,30 @@ public class ExpenseServiceImpl implements ExpenseService {
             .toList();
 
     return mapper.toResponse(savedExpense, receiptResponses);
+  }
+
+  @Override
+  public List<ExpenseResponse> createExpensesBatch(UUID eventId, CreateExpenseBatchRequest request) {
+    requireEvent(eventId);
+    // Validate the entire invoice before any writes; the class transaction rolls back
+    // expenses and receipt links together on any persistence failure.
+    BigDecimal total = BigDecimal.ZERO;
+    for (CreateExpenseBatchRequest.Item item : request.items()) {
+      assertBudgetItemApproved(eventId, item.budgetItemId());
+      BigDecimal lineTotal = item.quantity().multiply(item.actualUnitPrice()).setScale(2, RoundingMode.HALF_UP);
+      if (lineTotal.compareTo(MAX_LINE_TOTAL) > 0) {
+        throw new IllegalArgumentException("Thành tiền mặt hàng vượt giới hạn lưu trữ. Vui lòng kiểm tra số lượng và đơn giá.");
+      }
+      total = total.add(lineTotal);
+    }
+    if (request.invoiceTotal() != null && total.compareTo(request.invoiceTotal()) != 0) {
+      throw new IllegalArgumentException("Tổng các mặt hàng không khớp tổng hóa đơn. Vui lòng kiểm tra lại.");
+    }
+    return request.items().stream().map(item -> createExpense(eventId, new CreateExpenseRequest(
+        item.budgetItemId(), item.itemName(), item.quantity(), item.actualUnitPrice(),
+        request.paidBy(), request.paymentDate(),
+        java.util.stream.Stream.of(request.notes(), item.notes()).filter(s -> s != null && !s.isBlank())
+            .collect(java.util.stream.Collectors.joining("\n")), request.receipts()))).toList();
   }
 
   @Override

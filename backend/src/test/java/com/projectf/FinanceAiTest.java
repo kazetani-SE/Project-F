@@ -300,7 +300,8 @@ class FinanceAiTest {
             BillScanResponse r = service.scan(file("image/png", "abc".getBytes()));
 
             assertNull(r.billDate());
-            assertEquals(50000L, r.unitPrice());
+            // An explicit zero is preserved, never inferred from the entire invoice total.
+            assertEquals(0, java.math.BigDecimal.ZERO.compareTo(r.unitPrice()));
         }
 
         @Test

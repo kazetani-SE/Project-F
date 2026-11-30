@@ -43,9 +43,52 @@ class CorePostgresIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private ClubMemberRepository members;
     @Autowired private MemberService memberService;
+    @Autowired private com.projectf.features.finance.service.ExpenseService expenseService;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired private jakarta.persistence.EntityManager entityManager;
 
     static boolean postgresAvailable() {
         return LOCAL_URL != null || DockerClientFactory.instance().isDockerAvailable();
+    }
+
+    private com.projectf.features.finance.dto.request.CreateExpenseBatchRequest invoice(String lastName) {
+        return new com.projectf.features.finance.dto.request.CreateExpenseBatchRequest(
+                UUID.fromString("00000000-0000-4000-8000-000000000021"), java.time.LocalDate.of(2026, 11, 30), null,
+                new java.math.BigDecimal("430000"), java.util.List.of(
+                    new com.projectf.features.finance.dto.request.CreateReceiptRequest("HD1", "https://example.test/shared.pdf", "Shop")),
+                java.util.List.of(
+                    new com.projectf.features.finance.dto.request.CreateExpenseBatchRequest.Item(null, "Invoice A", new java.math.BigDecimal("2"), new java.math.BigDecimal("100000"), null),
+                    new com.projectf.features.finance.dto.request.CreateExpenseBatchRequest.Item(null, "Invoice B", new java.math.BigDecimal("3"), new java.math.BigDecimal("50000"), null),
+                    new com.projectf.features.finance.dto.request.CreateExpenseBatchRequest.Item(null, lastName, new java.math.BigDecimal("0.5"), new java.math.BigDecimal("160000"), null)));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void invoiceLinesShareReceiptAndOnlyApprovedLinesContributeToSummary() {
+        UUID event = UUID.fromString("00000000-0000-4000-8000-000000000011");
+        var saved = expenseService.createExpensesBatch(event, invoice("Invoice C"));
+        entityManager.flush();
+        assertEquals(3, saved.size());
+        assertEquals(3, jdbc.queryForObject("select count(*) from expense_receipts where image_url = 'https://example.test/shared.pdf'", Integer.class));
+        assertEquals(0, jdbc.queryForObject("select total_actual_spent from v_event_budget_summary where event_id = ?", java.math.BigDecimal.class, event).signum());
+        var approval = new com.projectf.features.finance.dto.request.ReviewExpenseRequest(com.projectf.common.enums.ApprovalStatus.APPROVED, null, null);
+        expenseService.reviewExpense(event, saved.get(0).id(), approval);
+        entityManager.flush();
+        assertEquals(0, new java.math.BigDecimal("200000").compareTo(jdbc.queryForObject("select total_actual_spent from v_event_budget_summary where event_id = ?", java.math.BigDecimal.class, event)));
+        expenseService.reviewExpense(event, saved.get(1).id(), approval);
+        expenseService.reviewExpense(event, saved.get(2).id(), approval);
+        entityManager.flush();
+        assertEquals(0, new java.math.BigDecimal("430000").compareTo(jdbc.queryForObject("select total_actual_spent from v_event_budget_summary where event_id = ?", java.math.BigDecimal.class, event)));
+    }
+
+    @Test
+    void persistenceFailureRollsBackEveryExpenseAndReceipt() {
+        UUID event = UUID.fromString("00000000-0000-4000-8000-000000000011");
+        // Bypass HTTP validation to force a late database failure at transaction commit.
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> expenseService.createExpensesBatch(event, invoice("X".repeat(201))));
+        assertEquals(0, jdbc.queryForObject("select count(*) from expenses where item_name in ('Invoice A', 'Invoice B')", Integer.class));
+        assertEquals(0, jdbc.queryForObject("select count(*) from expense_receipts where image_url = 'https://example.test/shared.pdf'", Integer.class));
     }
 
     @DynamicPropertySource
