@@ -9,6 +9,7 @@ import com.projectf.features.finance.dto.request.CreateBenchmarkRequest;
 import com.projectf.features.finance.dto.request.CreateBudgetCategoryRequest;
 import com.projectf.features.finance.dto.request.CreateBudgetItemRequest;
 import com.projectf.features.finance.dto.request.CreateExpenseRequest;
+import com.projectf.features.finance.dto.request.CreateExpenseBatchRequest;
 import com.projectf.features.finance.dto.request.CreateReceiptRequest;
 import com.projectf.features.finance.dto.request.ReviewBudgetItemRequest;
 import com.projectf.features.finance.dto.request.ReviewExpenseRequest;
@@ -251,6 +252,14 @@ public class FinanceController {
             @Valid @RequestBody CreateExpenseRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(expenseService.createExpense(eventId, request)));
+    }
+
+    @PostMapping("/expenses/batch")
+    @org.springframework.security.access.prepost.PreAuthorize("@accessPolicy.isAdmin(authentication)")
+    public ResponseEntity<ApiResponse<List<ExpenseResponse>>> createExpensesBatch(
+            @PathVariable UUID eventId, @Valid @RequestBody CreateExpenseBatchRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok(expenseService.createExpensesBatch(eventId, request)));
     }
 
     @PutMapping("/expenses/{id}")

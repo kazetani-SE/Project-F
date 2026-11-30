@@ -65,6 +65,26 @@ class CoreApiTest extends ProjectFApplicationTests {
     }
 
     @Test
+    void expenseBatchRequiresAuthenticationAdminAndValidLines() throws Exception {
+        String route = "/v1/events/00000000-0000-4000-8000-000000000011/finance/expenses/batch";
+        String payload = """
+                {"paidBy":"00000000-0000-4000-8000-000000000021","paymentDate":"2026-11-30",
+                 "items":[{"itemName":"A","quantity":1,"actualUnitPrice":100}]}
+                """;
+        mvc.perform(post(route).contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isUnauthorized());
+        UUID subject = UUID.randomUUID();
+        when(members.findByAuthUserId(subject)).thenReturn(Optional.of(member(ClubRole.MEMBER, true)));
+        var token = jwt().jwt(builder -> builder.subject(subject.toString()));
+        mvc.perform(post(route).with(token).contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isForbidden());
+        when(members.findByAuthUserId(subject)).thenReturn(Optional.of(member(ClubRole.PRESIDENT, true)));
+        mvc.perform(post(route).with(token).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(payload.replace("\"actualUnitPrice\":100", "\"actualUnitPrice\":null")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void eventListRejectsAnInvalidBearer() throws Exception {
         mvc.perform(get("/v1/events").header("Authorization", "Bearer invalid"))
                 .andExpect(status().isUnauthorized());

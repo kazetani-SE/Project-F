@@ -3,7 +3,7 @@ import { financeService } from '../../../services/financeService';
 import type {
     Expense,
     BudgetItem,
-    CreateExpenseRequest,
+    CreateExpenseBatchRequest,
     CreateReceiptRequest,
 } from '../../../types/models/finance';
 
@@ -58,18 +58,18 @@ export function useExpenses(eventId?: string) {
     }, [filteredExpenses]);
 
     // Create Expense
-    const createExpense = async (data: CreateExpenseRequest) => {
+    const createExpense = async (data: CreateExpenseBatchRequest) => {
         if (!eventId) return;
         setIsSubmitting(true);
         try {
-            await financeService.createExpense(eventId, data);
-            setNotification({ type: 'success', text: 'Tạo khoản chi tiêu thực tế thành công!' });
+            await financeService.createExpensesBatch(eventId, data);
+            setNotification({ type: 'success', text: `Đã tạo ${data.items.length} khoản thực chi để duyệt riêng.` });
             await loadData();
         } catch (err: unknown) {
             const errorObj = err as { message?: string };
             const msg = errorObj?.message || 'Tạo khoản chi tiêu thất bại.';
             setErrorMessage(msg);
-            throw new Error(msg);
+            throw err;
         } finally {
             setIsSubmitting(false);
         }

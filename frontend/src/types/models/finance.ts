@@ -181,6 +181,15 @@ export interface UpdateExpenseRequest {
     notes?: string;
 }
 
+export interface CreateExpenseBatchRequest {
+    paidBy: string;
+    paymentDate: string;
+    notes?: string;
+    invoiceTotal?: number;
+    receipts?: CreateReceiptRequest[];
+    items: Pick<CreateExpenseRequest, 'budgetItemId' | 'itemName' | 'quantity' | 'actualUnitPrice' | 'notes'>[];
+}
+
 export interface ReviewExpenseRequest {
     status: ApprovalStatus;
     approvedBy?: string;
@@ -258,10 +267,11 @@ export interface BenchmarkAiSuggestionResponse {
 
 // --- AI: Bill scan ---
 export interface BillScanItem {
-    name: string;
-    quantity: number;
-    unitPrice: number;
-    amount: number;
+    itemName: string | null;
+    quantity: number | null;
+    unitPrice: number | null;
+    totalAmount: number | null;
+    notes: string | null;
 }
 
 export interface BillScanResponse {
@@ -269,10 +279,11 @@ export interface BillScanResponse {
     billDate: string | null; // yyyy-MM-dd
     receiptCode: string | null;
     itemName: string | null;
-    quantity: number;
-    unitPrice: number;
-    totalAmount: number;
+    quantity: number | null;
+    unitPrice: number | null;
+    totalAmount: number | null;
     notes: string | null;
+    items: BillScanItem[];
 }
 
 // --- AI: Gemini ping ---

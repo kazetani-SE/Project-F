@@ -2,6 +2,7 @@ package com.projectf.features.finance.service;
 
 import com.projectf.common.enums.ApprovalStatus;
 import com.projectf.features.finance.dto.request.CreateExpenseRequest;
+import com.projectf.features.finance.dto.request.CreateExpenseBatchRequest;
 import com.projectf.features.finance.dto.request.CreateReceiptRequest;
 import com.projectf.features.finance.dto.request.ReviewExpenseRequest;
 import com.projectf.features.finance.dto.request.UpdateExpenseRequest;
@@ -18,6 +19,8 @@ public interface ExpenseService {
   ExpenseResponse getExpenseById(UUID eventId, UUID id);
 
   ExpenseResponse createExpense(UUID eventId, CreateExpenseRequest request);
+
+  List<ExpenseResponse> createExpensesBatch(UUID eventId, CreateExpenseBatchRequest request);
 
   ExpenseResponse updateExpense(UUID eventId, UUID id, UpdateExpenseRequest request);
 
